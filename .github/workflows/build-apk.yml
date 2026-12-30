@@ -1,0 +1,35 @@
+name: Build APK
+on: workflow_dispatch
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Get J2ME Loader
+        run: |
+          git clone https://github.com/nikita36078/J2ME-Loader.git loader
+          git -C loader checkout 4c6da8438d9226973820b3de902f35efc225d952
+      - name: Put the game inside
+        run: |
+          M=loader/app/src/midlet
+          rm -rf $M/java/com $M/resources/com
+          mkdir -p $M/resources loader/app/libs res
+          unzip -q game.jar -d res
+          # code goes to a library jar, without the bundled Nokia classes
+          (cd res && zip -q -r ../loader/app/libs/game.jar . -i '*.class' -x 'com/nokia/*')
+          cp res/META-INF/MANIFEST.MF $M/resources/MIDLET-META-INF/MANIFEST.MF
+          rm -rf res/META-INF res/com
+          find res -name '*.class' -delete
+          cp -r res/. $M/resources/
+          printf '\ndependencies { "midletImplementation"(files("libs/game.jar")) }\n' >> loader/app/build.gradle.kts
+      - name: Build
+        run: cd loader && chmod +x gradlew && ./gradlew assembleMidletDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Corsairs-apk
+          path: loader/app/build/outputs/apk/midlet/debug/*.apk
